@@ -88,6 +88,16 @@ class MainActivity : Activity() {
     }
 
     private fun scanDevice() {
+        try {
+            scanDeviceInternal()
+        } catch (e: Exception) {
+            val message = e.javaClass.simpleName + ": " + (e.message ?: "无详细错误")
+            report.text = "检测过程遇到系统兼容性异常，应用已保护性停止本轮检测。\n\n错误信息：$message\n\n请将此页面截图发给开发者。"
+            actions.removeAllViews()
+        }
+    }
+
+    private fun scanDeviceInternal() {
         results.clear()
         val access = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         val a11y = access.split(':').filter { it.isNotBlank() }
