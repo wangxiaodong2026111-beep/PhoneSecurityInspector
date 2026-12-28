@@ -10,7 +10,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 
 public class OverlayService extends Service {
-    private WindowManager wm; private View panel; private EditText lot, sl, tp; private TextView status;
+    private WindowManager wm; private View panel; private EditText lot, sl, tp, entryPrice, currentStop; private TextView status; private Spinner positionSide;
     private android.content.BroadcastReceiver screenReceiver;
     @Override public IBinder onBind(Intent i){return null;}
     @Override public void onCreate(){
@@ -19,6 +19,12 @@ public class OverlayService extends Service {
         TextView head=new TextView(this); head.setText("MT5 快捷交易 · XAUUSD"); head.setTextColor(Color.WHITE); head.setTextSize(16); head.setPadding(4,4,4,12); box.addView(head);
         lot=field("手数", "0.01"); sl=field("止损 SL（价格，可留空）",""); tp=field("止盈 TP（价格，可留空）","");
         box.addView(lot); box.addView(sl); box.addView(tp);
+        TextView beTitle=new TextView(this); beTitle.setText("保本计算输入（从 MT5 持仓页核对后填写）"); beTitle.setTextColor(Color.WHITE); beTitle.setTextSize(12); box.addView(beTitle);
+        positionSide=new Spinner(this);
+        positionSide.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"BUY 多单","SELL 空单"})); box.addView(positionSide);
+        entryPrice=field("持仓开仓价（必填）","");
+        currentStop=field("当前止损 SL（无止损填 0）","0");
+        box.addView(entryPrice); box.addView(currentStop);
         LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
         addButton(row,"BUY",0xff16834a,()->confirmTrade("BUY"));
         addButton(row,"SELL",0xffb83232,()->confirmTrade("SELL")); box.addView(row);
