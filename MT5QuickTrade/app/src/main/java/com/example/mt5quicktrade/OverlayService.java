@@ -59,7 +59,21 @@ public class OverlayService extends Service {
         alert("确认模拟订单", "品种：XAUUSD\n方向："+side+"\n手数："+volume+"\nSL："+(stop.isEmpty()?"未设置":stop)+"\nTP："+(take.isEmpty()?"未设置":take)+"\n\n确认后仍需在 MT5 订单页面核对并提交。",()->{status.setText("状态：已请求 "+side+"，等待 MT5 内确认");launchMt5();});
     }
     private void confirmBreakEven(){
-        alert("一键保本确认","目标：当前 XAUUSD 持仓。\n多单止损移至开仓价；空单止损移至开仓价。\n已有更有利止损不下调。\n\n当前版本尚未取得 MT5 持仓/修改接口，不能声称已修改止损。",()->{status.setText("状态：保本请求已记录；尚未修改 MT5 止损");launchMt5();});
+        String side=positionSide.getSelectedItemPosition()==0?"BUY":"SELL";
+        String entry=val(entryPrice), stop=val(currentStop);
+        BreakEvenEngine.Result result=BreakEvenEngine.calculate(side,entry,stop,2);
+        if(result.decision==BreakEvenEngine.Decision.INVALID_INPUT){
+            alert("无法计算保本价",result.reason); return;
+        }
+        String target=result.targetStop.stripTrailingZeros().toPlainString();
+        String message="方向："+side+"\\n开仓价："+entry+"\\n当前止损："+(stop.isEmpty()?"无":stop)
+                +"\\n计算结果："+(result.decision==BreakEvenEngine.Decision.KEEP_BETTER_STOP?"保持现有止损":"建议止损 "+target)
+                +"\\n\\n"+result.reason
+                +"\\n\\n注意：这是安全计算结果，不是 MT5 已修改成功。请在 MT5 修改持仓并核对服务器确认。";
+        alert("保本价计算",message,()->{
+            status.setText("保本计算："+(result.decision==BreakEvenEngine.Decision.KEEP_BETTER_STOP?"保持现有止损":"建议 SL "+target)+"｜未发送修改");
+            launchMt5();
+        });
     }
     private void confirmClose(String side){alert("确认平仓","请求平掉当前 XAUUSD "+(side.equals("BUY")?"多":"空")+"单。\n当前版本不会盲目点击 MT5 平仓按钮。",()->{status.setText("状态：平仓请求已记录；请在 MT5 核对");launchMt5();});}
     private void alert(String title,String message){alert(title,message,null);}
