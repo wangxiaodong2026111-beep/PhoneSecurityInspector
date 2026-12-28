@@ -116,7 +116,7 @@ class MainActivity : Activity() {
         }
         checkOp(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, "悬浮窗权限", "提示")
         checkOp(AppOpsManager.OPSTR_GET_USAGE_STATS, "使用情况访问", "需核实")
-        checkOp(AppOpsManager.OPSTR_REQUEST_INSTALL_PACKAGES, "安装未知来源应用", "需核实")
+        checkOp("android:request_install_packages", "安装未知来源应用", "需核实")
         if (Build.VERSION.SDK_INT >= 30) checkOp("android:manage_external_storage", "管理所有文件", "提示")
 
         val sensitive = mapOf(
@@ -175,7 +175,7 @@ class MainActivity : Activity() {
         )
         entries.forEach { (name, intent) ->
             actions.addView(Button(this).apply {
-                text = "打开$name设置"
+                text = "打开${name}设置"
                 setOnClickListener { openSettings(intent) }
             })
         }
