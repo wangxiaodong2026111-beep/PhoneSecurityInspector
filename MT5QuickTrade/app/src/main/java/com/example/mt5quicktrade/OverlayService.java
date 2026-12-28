@@ -11,6 +11,7 @@ import android.widget.*;
 
 public class OverlayService extends Service {
     private WindowManager wm; private View panel; private EditText lot, sl, tp; private TextView status;
+    private android.content.BroadcastReceiver screenReceiver;
     @Override public IBinder onBind(Intent i){return null;}
     @Override public void onCreate(){
         super.onCreate(); wm=(WindowManager)getSystemService(WINDOW_SERVICE);
@@ -26,7 +27,18 @@ public class OverlayService extends Service {
         addButton(closes,"平多单",0xff555f6d,()->confirmClose("BUY"));
         addButton(closes,"平空单",0xff555f6d,()->confirmClose("SELL")); box.addView(closes);
         Button open=new Button(this); open.setText("打开 MT5"); open.setOnClickListener(v->launchMt5()); box.addView(open);
-        status=new TextView(this); status.setText("状态：待命｜模拟账户请自行确认"); status.setTextColor(0xffcbd5e1); status.setTextSize(11); box.addView(status);
+        status=new TextView(this); status.setText("状态：待命｜等待 MT5 页面识别"); status.setTextColor(0xffcbd5e1); status.setTextSize(11); box.addView(status);
+        String previous=getSharedPreferences("mt5_observer",MODE_PRIVATE).getString("latest_status",null);
+        if(previous!=null) status.setText(previous);
+        screenReceiver=new android.content.BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){
+            if(intent!=null && TradeAccessibilityService.ACTION_MT5_SCREEN.equals(intent.getAction())){
+                String value=intent.getStringExtra(TradeAccessibilityService.EXTRA_STATUS);
+                if(value!=null) status.setText(value);
+            }
+        }};
+        IntentFilter filter=new IntentFilter(TradeAccessibilityService.ACTION_MT5_SCREEN);
+        if(Build.VERSION.SDK_INT>=33) registerReceiver(screenReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(screenReceiver,filter);
         Button close=new Button(this); close.setText("关闭面板"); close.setOnClickListener(v->stopSelf()); box.addView(close);
         WindowManager.LayoutParams p=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
         p.gravity=Gravity.TOP|Gravity.RIGHT;p.x=16;p.y=120;wm.addView(box,p);panel=box;
@@ -47,5 +59,9 @@ public class OverlayService extends Service {
     private void alert(String title,String message){alert(title,message,null);}
     private void alert(String title,String message,Runnable yes){new AlertDialog.Builder(new android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle(title).setMessage(message).setNegativeButton("取消",null).setPositiveButton(yes==null?"知道了":"继续打开 MT5",(d,w)->{if(yes!=null)yes.run();}).show();}
     private void launchMt5(){Intent i=getPackageManager().getLaunchIntentForPackage("net.metaquotes.metatrader5");if(i!=null){i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);}else Toast.makeText(this,"请先安装官方 MT5",Toast.LENGTH_LONG).show();}
-    @Override public void onDestroy(){if(panel!=null)wm.removeView(panel);super.onDestroy();}
+    @Override public void onDestroy(){
+        if(screenReceiver!=null){try{unregisterReceiver(screenReceiver);}catch(Exception ignored){}}
+        if(panel!=null){try{wm.removeView(panel);}catch(Exception ignored){}}
+        super.onDestroy();
+    }
 }
