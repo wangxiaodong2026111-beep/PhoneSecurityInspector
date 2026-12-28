@@ -1,3 +1,51 @@
 package com.example.mt5quicktrade;
-import android.app.*;import android.os.*;import android.content.*;import android.graphics.PixelFormat;import android.view.*;import android.widget.*;
-public class OverlayService extends Service {WindowManager wm;View panel;public IBinder onBind(Intent i){return null;}public void onCreate(){super.onCreate();wm=(WindowManager)getSystemService(WINDOW_SERVICE);LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(10,8,10,8);box.setBackgroundColor(0xee202832);TextView h=new TextView(this);h.setText("MT5快捷面板 · 拖动此处");h.setTextColor(-1);box.addView(h);String[] labels={"手数 0.01（示意）","开多 BUY","开空 SELL","平多","平空","打开 MT5","关闭面板"};for(String s:labels){Button b=new Button(this);b.setText(s);box.addView(b);b.setOnClickListener(v->{if(s.equals("关闭面板")){stopSelf();return;}if(s.equals("打开 MT5")){Intent i=getPackageManager().getLaunchIntentForPackage("net.metaquotes.metatrader5");if(i!=null){i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);}return;}new AlertDialog.Builder(new android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("尚未接入真实下单").setMessage("此版本是界面原型。请在 MT5 中手动核对交易品种、方向、手数、止损和止盈后确认，避免误下单。").setPositiveButton("知道了",(d,w)->{}).setNegativeButton("取消",null).show();});}WindowManager.LayoutParams p=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);p.gravity=Gravity.TOP|Gravity.RIGHT;p.x=20;p.y=180;wm.addView(box,p);panel=box;h.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==0){sx=p.x;sy=p.y;tx=e.getRawX();ty=e.getRawY();return true;}if(e.getAction()==2){p.x=sx+(int)(tx-e.getRawX());p.y=sy+(int)(e.getRawY()-ty);wm.updateViewLayout(panel,p);return true;}return false;}});}public void onDestroy(){if(panel!=null)wm.removeView(panel);super.onDestroy();}}
+
+import android.app.*;
+import android.os.*;
+import android.content.*;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.view.*;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.*;
+
+public class OverlayService extends Service {
+    private WindowManager wm; private View panel; private EditText lot, sl, tp; private TextView status;
+    @Override public IBinder onBind(Intent i){return null;}
+    @Override public void onCreate(){
+        super.onCreate(); wm=(WindowManager)getSystemService(WINDOW_SERVICE);
+        LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(14,12,14,12); box.setBackgroundColor(Color.rgb(28,35,45));
+        TextView head=new TextView(this); head.setText("MT5 快捷交易 · XAUUSD"); head.setTextColor(Color.WHITE); head.setTextSize(16); head.setPadding(4,4,4,12); box.addView(head);
+        lot=field("手数", "0.01"); sl=field("止损 SL（价格，可留空）",""); tp=field("止盈 TP（价格，可留空）","");
+        box.addView(lot); box.addView(sl); box.addView(tp);
+        LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
+        addButton(row,"BUY",0xff16834a,()->confirmTrade("BUY"));
+        addButton(row,"SELL",0xffb83232,()->confirmTrade("SELL")); box.addView(row);
+        Button be=new Button(this); be.setText("一键保本（全部当前品种持仓）"); be.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff1769aa)); be.setTextColor(Color.WHITE); be.setOnClickListener(v->confirmBreakEven()); box.addView(be);
+        LinearLayout closes=new LinearLayout(this);
+        addButton(closes,"平多单",0xff555f6d,()->confirmClose("BUY"));
+        addButton(closes,"平空单",0xff555f6d,()->confirmClose("SELL")); box.addView(closes);
+        Button open=new Button(this); open.setText("打开 MT5"); open.setOnClickListener(v->launchMt5()); box.addView(open);
+        status=new TextView(this); status.setText("状态：待命｜模拟账户请自行确认"); status.setTextColor(0xffcbd5e1); status.setTextSize(11); box.addView(status);
+        Button close=new Button(this); close.setText("关闭面板"); close.setOnClickListener(v->stopSelf()); box.addView(close);
+        WindowManager.LayoutParams p=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
+        p.gravity=Gravity.TOP|Gravity.RIGHT;p.x=16;p.y=120;wm.addView(box,p);panel=box;
+        head.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==0){sx=p.x;sy=p.y;tx=e.getRawX();ty=e.getRawY();return true;}if(e.getAction()==2){p.x=sx+(int)(tx-e.getRawX());p.y=sy+(int)(e.getRawY()-ty);wm.updateViewLayout(panel,p);return true;}return false;}});
+    }
+    private EditText field(String label,String value){EditText e=new EditText(this);e.setSingleLine(true);e.setText(value);e.setTextColor(Color.WHITE);e.setHintTextColor(0xffaab4c0);e.setHint(label);e.setTextSize(13);return e;}
+    private void addButton(LinearLayout row,String label,int color,Runnable action){Button b=new Button(this);b.setText(label);b.setTextColor(Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));row.addView(b,new LinearLayout.LayoutParams(0,WindowManager.LayoutParams.WRAP_CONTENT,1));b.setOnClickListener(v->action.run());}
+    private String val(EditText e){return e.getText().toString().trim();}
+    private void confirmTrade(String side){
+        String volume=val(lot), stop=val(sl), take=val(tp);
+        try{double n=Double.parseDouble(volume);if(n<=0||n>100){throw new Exception();}}catch(Exception ex){alert("手数格式错误","请输入大于 0 且不超过 100 的手数。");return;}
+        alert("确认模拟订单", "品种：XAUUSD\n方向："+side+"\n手数："+volume+"\nSL："+(stop.isEmpty()?"未设置":stop)+"\nTP："+(take.isEmpty()?"未设置":take)+"\n\n确认后仍需在 MT5 订单页面核对并提交。",()->{status.setText("状态：已请求 "+side+"，等待 MT5 内确认");launchMt5();});
+    }
+    private void confirmBreakEven(){
+        alert("一键保本确认","目标：当前 XAUUSD 持仓。\n多单止损移至开仓价；空单止损移至开仓价。\n已有更有利止损不下调。\n\n当前版本尚未取得 MT5 持仓/修改接口，不能声称已修改止损。",()->{status.setText("状态：保本请求已记录；尚未修改 MT5 止损");launchMt5();});
+    }
+    private void confirmClose(String side){alert("确认平仓","请求平掉当前 XAUUSD "+(side.equals("BUY")?"多":"空")+"单。\n当前版本不会盲目点击 MT5 平仓按钮。",()->{status.setText("状态：平仓请求已记录；请在 MT5 核对");launchMt5();});}
+    private void alert(String title,String message){alert(title,message,null);}
+    private void alert(String title,String message,Runnable yes){new AlertDialog.Builder(new android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle(title).setMessage(message).setNegativeButton("取消",null).setPositiveButton(yes==null?"知道了":"继续打开 MT5",(d,w)->{if(yes!=null)yes.run();}).show();}
+    private void launchMt5(){Intent i=getPackageManager().getLaunchIntentForPackage("net.metaquotes.metatrader5");if(i!=null){i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);}else Toast.makeText(this,"请先安装官方 MT5",Toast.LENGTH_LONG).show();}
+    @Override public void onDestroy(){if(panel!=null)wm.removeView(panel);super.onDestroy();}
+}
